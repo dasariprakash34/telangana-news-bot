@@ -223,6 +223,16 @@ def _temple_reel_due(settings: Settings, engine: Engine, now: datetime, candidat
             and db.count_posts_since(engine, now - CAP_WINDOW, NOT_COUNTED, topic="temples") < settings.temple_daily)
 
 
+def _within_topic_limit(settings: Settings, engine: Engine, now: datetime, candidates: list[Story]) -> list[Story]:
+    """Drop stories of a topic that already has TOPIC_DAILY_MAX posts in 24 h, so one busy feed (TTD) or one
+    lucky reel cannot turn the whole page into one subject. "other" is a mix of subjects and is not limited."""
+    if not settings.reels_only or settings.topic_daily_max <= 0:
+        return candidates
+    full = {t for t in {c.topic_hint for c in candidates} - {None, "other"}
+            if db.count_posts_since(engine, now - CAP_WINDOW, NOT_COUNTED, topic=t) >= settings.topic_daily_max}
+    return [c for c in candidates if c.topic_hint not in full]
+
+
 def _article_reels_full(settings: Settings, engine: Engine, now: datetime) -> bool:
     return settings.reels_only and db.count_posts_since(
         engine, now - CAP_WINDOW, NOT_COUNTED, fmt="reel", kind="article") >= article_reel_quota(
@@ -334,6 +344,9 @@ def _run(settings: Settings, deps: Deps, engine: Engine, ignore_slots: bool,
             break
         if ctx.created >= settings.effective_per_run_cap:
             summary.per_run_cap_reached = True
+            break
+        candidates = _within_topic_limit(settings, engine, now, candidates)
+        if not candidates:
             break
         if _temple_reel_due(settings, engine, now, candidates):
             topic = "temples"
