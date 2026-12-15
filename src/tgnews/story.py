@@ -39,7 +39,7 @@ log = logging.getLogger(__name__)
 
 DEFAULT_TOPICS = "config/stories.yaml"
 WIKI_API = "https://en.wikipedia.org/w/api.php"
-UA = "tgnews/1.0 (Telugu news reel bot)"
+UA = "tgnews/1.0 (https://github.com/dasariprakash34/telangana-news-bot; Telugu news reel bot)"  # Wikimedia refuses bot names without a contact link
 MIN_FACT_CHARS = 1200  # a story needs real material; thinner articles are skipped
 MAX_FACT_CHARS = 5000  # enough for a 90 s story; a smaller request is kinder to a busy model
 SCENES_MIN, SCENES_MAX = 10, 14  # a new picture every ~4.5 s, like the reference (20 cuts in 93 s)
@@ -257,12 +257,14 @@ def draw_scenes(script: StoryScript, out_dir: Path, draw: Callable = illustrate.
 
 
 # -- the reel --------------------------------------------------------------------------------------------
-def scene_specs(script: StoryScript, images: list[Path]) -> list[dict]:
+def scene_specs(script: StoryScript, images: list[Path], speak: Callable[[str], str] | None = None) -> list[dict]:
     from .telugu_numbers import speakable
+
+    speak = speak or speakable  # numbers spelled out in Telugu; the English documentary passes its own
 
     specs = []
     for i, (scene, img) in enumerate(zip(script.scenes, images)):
-        specs.append({"index": i, "cover": i == 0, "say": speakable(scene.say_te),
+        specs.append({"index": i, "cover": i == 0, "say": speak(scene.say_te),
                       "title": script.cover_te if i == 0 else scene.title_te,
                       "img": Path(img).resolve().as_uri()})
     return specs
@@ -270,7 +272,8 @@ def scene_specs(script: StoryScript, images: list[Path]) -> list[dict]:
 
 def render_story(script: StoryScript, images: list[Path], out_dir, brand: str, *, tts: Callable, voice: str,
                  rate: str, kind: str = "place", run: Callable[[list[str]], str] = _run,
-                 browser_factory: Callable | None = None, encoder: Callable | None = None) -> Path:
+                 browser_factory: Callable | None = None, encoder: Callable | None = None,
+                 speak: Callable[[str], str] | None = None, foot: str | None = None) -> Path:
     """The story reel (MP4): each scene's picture with its spoken sentence(s) word-highlighted, a breath
     between scenes, the music bed under the voice at -14 LUFS. The cover picture is written next to it."""
     from . import reel_anim
@@ -280,11 +283,11 @@ def render_story(script: StoryScript, images: list[Path], out_dir, brand: str, *
     ffmpeg, ffprobe = _tool("ffmpeg"), _tool("ffprobe")
     browser_factory = browser_factory or (lambda: reel_anim.AnimBrowser(page="story.html"))
     encoder = encoder or reel_anim.encode_segment
-    meta = {"label": brand, "accent": KIND_ACCENT.get(kind, "#ffb238"), "foot": "AI voice · AI illustrations"}
+    meta = {"label": brand, "accent": KIND_ACCENT.get(kind, "#ffb238"), "foot": foot or "AI voice · AI illustrations"}
     slug = hashlib.sha1(script.cover_te.encode()).hexdigest()[:8]
     segments, total = [], 0.0
     with browser_factory() as browser:
-        for i, spec in enumerate(scene_specs(script, images), start=1):
+        for i, spec in enumerate(scene_specs(script, images, speak), start=1):
             mp3 = out / f"voice-{slug}-{i}.mp3"
             words = tts(spec["say"], voice, rate, mp3)
             try:
