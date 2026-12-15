@@ -14,7 +14,7 @@ from PIL import Image
 from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
-from test_pipeline import (NOW, FakeIG, FakeTG, all_posts, engine, make_deps,  # noqa: F401
+from test_pipeline import (NOW, REPLY, FakeLLM, FakeIG, FakeTG, all_posts, engine, make_deps,  # noqa: F401
                            settings, story)
 from tgnews import db, gate, pipeline, publish, reel
 from tgnews.config import ConfigError, Settings
@@ -698,6 +698,7 @@ def only_settings(**kw):
     kw.setdefault("reels_only", True)
     kw.setdefault("article_daily", 2)
     kw.setdefault("flex_daily", 0)
+    kw.setdefault("topic_daily_max", 0)  # the topic limit has its own test
     kw.setdefault("per_run_cap", 10)
     return reel_settings(**kw)
 
@@ -794,3 +795,18 @@ def test_temple_news_stays_fresh_for_a_day_other_news_for_six_hours(engine, tmp_
     deps = reel_deps(engine, tmp_path, [temple_story(1), story(2, age_h=10)])
     run = pipeline.run_once(only_settings(), deps)
     assert run.skipped_stale == 1 and run.new == 1
+
+
+def test_one_topic_cannot_fill_the_day(engine, tmp_path):
+    temples = [replace(temple_story(n), published_at=NOW - timedelta(hours=1), title=t) for n, t in enumerate(
+        ["TTD darshan tickets released", "Yadadri temple kalyanam today", "Bhadrachalam temple festival begins",
+         "Vemulawada temple timings change", "Basara temple special pooja"], 1)]
+    reply = json.loads(REPLY) | {"topic": "temples"}
+    llm = FakeLLM()
+    llm.create = lambda **kw: type("R", (), {"content": [type("B", (), {"text": json.dumps(reply)})()],
+                                             "stop_reason": "end_turn"})()
+    deps = reel_deps(engine, tmp_path, temples + [story(1)], llm=llm)
+    pipeline.run_once(only_settings(article_daily=6, topic_daily_max=2, require_source_credit=False), deps)
+    rows = engine.connect().execute(db.posts.select()).all()
+    assert sum(r.topic == "temples" for r in rows) <= 2 + 1  # the weather story is labelled by the same fake reply
+    assert len(rows) == 3  # two temple stories and the weather one; the other temple stories wait
