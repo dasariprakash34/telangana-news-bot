@@ -1,0 +1,77 @@
+# Daily English documentary reels (documentary.py): national and international places, people, events, history, culture and languages.
+# One a day, in this order (the kinds take turns); a topic is made once. `wiki` is the exact English Wikipedia title the facts
+# come from (the script may use nothing that is not in that article); real photos come from Wikimedia Commons. A topic whose
+# article is too short or that has too few free photos is skipped for the next day. Add topics at the end.
+documentaries:
+  - {slug: taj-mahal, wiki: "Taj Mahal", kind: place, scope: national}
+  - {slug: kalam, wiki: "A. P. J. Abdul Kalam", kind: person, scope: national}
+  - {slug: chandrayaan3, wiki: "Chandrayaan-3", kind: event, scope: national}
+  - {slug: indus, wiki: "Indus Valley Civilisation", kind: history, scope: national}
+  - {slug: diwali, wiki: "Diwali", kind: culture, scope: national}
+  - {slug: telugu, wiki: "Telugu language", kind: language, scope: national}
+  - {slug: machu-picchu, wiki: "Machu Picchu", kind: place, scope: international}
+  - {slug: curie, wiki: "Marie Curie", kind: person, scope: international}
+  - {slug: apollo11, wiki: "Apollo 11", kind: event, scope: international}
+  - {slug: roman, wiki: "Roman Empire", kind: history, scope: international}
+  - {slug: carnival-venice, wiki: "Carnival of Venice", kind: culture, scope: international}
+  - {slug: sanskrit, wiki: "Sanskrit", kind: language, scope: national}
+  - {slug: hampi, wiki: "Hampi", kind: place, scope: national}
+  - {slug: ramanujan, wiki: "Srinivasa Ramanujan", kind: person, scope: national}
+  - {slug: mangalyaan, wiki: "Mars Orbiter Mission", kind: event, scope: national}
+  - {slug: maurya, wiki: "Maurya Empire", kind: history, scope: national}
+  - {slug: kuchipudi, wiki: "Kuchipudi", kind: culture, scope: national}
+  - {slug: braille, wiki: "Braille", kind: language, scope: international}
+  - {slug: great-wall, wiki: "Great Wall of China", kind: place, scope: international}
+  - {slug: einstein, wiki: "Albert Einstein", kind: person, scope: international}
+  - {slug: berlin-wall, wiki: "Fall of the Berlin Wall", kind: event, scope: international}
+  - {slug: silk-road, wiki: "Silk Road", kind: history, scope: international}
+  - {slug: day-of-dead, wiki: "Day of the Dead", kind: culture, scope: international}
+  - {slug: tamil, wiki: "Tamil language", kind: language, scope: national}
+  - {slug: konark, wiki: "Konark Sun Temple", kind: place, scope: national}
+  - {slug: tagore, wiki: "Rabindranath Tagore", kind: person, scope: national}
+  - {slug: 1983-wc, wiki: "1983 Cricket World Cup", kind: event, scope: national}
+  - {slug: chola, wiki: "Chola dynasty", kind: history, scope: national}
+  - {slug: holi, wiki: "Holi", kind: culture, scope: national}
+  - {slug: morse, wiki: "Morse code", kind: language, scope: international}
+  - {slug: petra, wiki: "Petra", kind: place, scope: international}
+  - {slug: da-vinci, wiki: "Leonardo da Vinci", kind: person, scope: international}
+  - {slug: titanic, wiki: "Sinking of the Titanic", kind: event, scope: international}
+  - {slug: egypt, wiki: "Ancient Egypt", kind: history, scope: international}
+  - {slug: kathakali, wiki: "Kathakali", kind: culture, scope: national}
+  - {slug: devanagari, wiki: "Devanagari", kind: language, scope: national}
+  - {slug: ajanta, wiki: "Ajanta Caves", kind: place, scope: national}
+  - {slug: cv-raman, wiki: "C. V. Raman", kind: person, scope: national}
+  - {slug: green-revolution, wiki: "Green Revolution in India", kind: event, scope: national}
+  - {slug: vijayanagara, wiki: "Vijayanagara Empire", kind: history, scope: national}
+  - {slug: sankranti, wiki: "Makar Sankranti", kind: culture, scope: national}
+  - {slug: esperanto, wiki: "Esperanto", kind: language, scope: international}
+  - {slug: angkor-wat, wiki: "Angkor Wat", kind: place, scope: international}
+  - {slug: mandela, wiki: "Nelson Mandela", kind: person, scope: international}
+  - {slug: first-flight, wiki: "Wright brothers", kind: event, scope: international}
+  - {slug: maya, wiki: "Maya civilization", kind: history, scope: international}
+  - {slug: yoga, wiki: "Yoga", kind: culture, scope: national}
+  - {slug: sign-language, wiki: "Sign language", kind: language, scope: international}
+  - {slug: golden-temple, wiki: "Harmandir Sahib", kind: place, scope: national}
+  - {slug: sarojini, wiki: "Sarojini Naidu", kind: person, scope: national}
+  - {slug: quit-india, wiki: "Quit India Movement", kind: event, scope: national}
+  - {slug: nalanda, wiki: "Nalanda", kind: history, scope: national}
+  - {slug: onam, wiki: "Onam", kind: culture, scope: national}
+  - {slug: colosseum, wiki: "Colosseum", kind: place, scope: international}
+  - {slug: lovelace, wiki: "Ada Lovelace", kind: person, scope: international}
+  - {slug: pyramids-built, wiki: "Great Pyramid of Giza", kind: event, scope: international}
+  - {slug: mughal, wiki: "Mughal Empire", kind: history, scope: national}
+  - {slug: tea-ceremony, wiki: "Japanese tea ceremony", kind: culture, scope: international}
+  - {slug: khajuraho, wiki: "Khajuraho Group of Monuments", kind: place, scope: national}
+  - {slug: chanakya, wiki: "Chanakya", kind: person, scope: national}
+  - {slug: white-revolution, wiki: "Operation Flood", kind: event, scope: national}
+  - {slug: eiffel, wiki: "Eiffel Tower", kind: place, scope: international}
+  - {slug: tesla, wiki: "Nikola Tesla", kind: person, scope: international}
+  - {slug: hubble, wiki: "Hubble Space Telescope", kind: event, scope: international}
+  - {slug: ellora, wiki: "Ellora Caves", kind: place, scope: national}
+  - {slug: ashoka, wiki: "Ashoka", kind: person, scope: national}
+  - {slug: everest, wiki: "Mount Everest", kind: place, scope: international}
+  - {slug: galileo, wiki: "Galileo Galilei", kind: person, scope: international}
+  - {slug: red-fort, wiki: "Red Fort", kind: place, scope: national}
+  - {slug: aryabhata, wiki: "Aryabhata", kind: person, scope: national}
+  - {slug: venice, wiki: "Venice", kind: place, scope: international}
+  - {slug: frida, wiki: "Frida Kahlo", kind: person, scope: international}

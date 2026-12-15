@@ -224,6 +224,8 @@ repository secrets: `CF_ACCOUNT_ID` and `CF_API_TOKEN` (a token from the Workers
 `story-sample.yml` (`tgnews story-sample`) draws three test scenes, sends them to Telegram and keeps them as a
 run artifact, so the look can be judged before anything is posted.
 
+`documentary.yml` (`tgnews documentary`, daily at 08:35 IST) makes the next English documentary in `config/documentaries.yaml`: national and international places, people, events, history, culture and languages, as a **cartoon** (`toon.py`, `assets/reel/toon.html`: scene types, landmarks, costumes and palettes the script chooses from), facts only from the topic's Wikipedia article, sent to Telegram for approval like every reel.
+
 `story.yml` (`tgnews story`, daily at 07:05 IST) makes the next story in `config/stories.yaml`: facts from the
 topic's English Wikipedia article only, spoken Telangana Telugu, one illustrated scene per beat (a bold poster
 cover, storybook scenes), the music bed, -14 LUFS. It goes to Telegram for approval like every reel; a topic is
