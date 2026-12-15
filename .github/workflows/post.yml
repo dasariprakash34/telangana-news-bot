@@ -117,6 +117,7 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
           ELEVENLABS_MODEL: ${{ vars.ELEVENLABS_MODEL }}
+          ELEVENLABS_RESERVE: ${{ vars.ELEVENLABS_RESERVE }}
           IGNORE_SLOTS: ${{ vars.IGNORE_SLOTS }}
       - name: Publish approved drafts
         if: ${{ !cancelled() }}
@@ -149,3 +150,4 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
           ELEVENLABS_MODEL: ${{ vars.ELEVENLABS_MODEL }}
+          ELEVENLABS_RESERVE: ${{ vars.ELEVENLABS_RESERVE }}
