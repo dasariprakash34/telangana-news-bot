@@ -32,7 +32,7 @@ from .viral import _ask, _neutralise, _numbers, _strip_fences
 log = logging.getLogger(__name__)
 
 DEFAULT_TOPICS = "config/documentaries.yaml"
-DEFAULT_VOICE = "en-IN-NeerjaExpressiveNeural"
+DEFAULT_VOICE = "en-US-EmmaMultilingualNeural"
 SCENES_MIN, SCENES_MAX = 9, 13
 WORDS_MIN, WORDS_MAX = 130, 215  # about 55 to 85 seconds at a documentary pace
 CLOSING = {"place": "invite viewers to say in the comments which place they would like to see next",
