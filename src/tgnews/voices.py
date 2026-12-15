@@ -155,18 +155,28 @@ def elevenlabs_voice(text: str, rate: str, path: Path, *, env: Mapping[str, str]
     return words
 
 
+DEFAULT_RESERVE = 6000  # credits the news reels leave untouched, so the daily documentary always has its voice
+
+
 def pick_tts(post: RewrittenPost, env: Mapping[str, str] | None = None, *,
-             http: httpx.Client | None = None) -> Callable:
-    """The speaking function for this reel (same shape as edge_tts_voice)."""
+             http: httpx.Client | None = None, reserve: int | None = None) -> Callable:
+    """The speaking function for this reel (same shape as edge_tts_voice). `reserve` is how many credits must
+    stay unspent after this reel: ELEVENLABS_RESERVE (default 6000) for news reels, 0 for the documentary."""
     env = os.environ if env is None else env
+    if reserve is None:
+        try:
+            reserve = int((env.get("ELEVENLABS_RESERVE") or "").strip() or DEFAULT_RESERVE)
+        except ValueError:
+            reserve = DEFAULT_RESERVE
     if not configured(env):
         return edge_tts_voice
     own = http is None
     client = http or httpx.Client()
     left = credits_left(client, env["ELEVENLABS_API_KEY"].strip())
     need = spoken_chars(post)
-    if left is not None and left < need:
-        log.info("ElevenLabs has %d credits left and this reel needs about %d: using the free voice", left, need)
+    if left is not None and left - need < reserve:
+        log.info("ElevenLabs has %d credits left, this reel needs about %d and %d are kept back: using the free voice",
+                 left, need, reserve)
         if own:
             client.close()
         return edge_tts_voice

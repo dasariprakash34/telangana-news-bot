@@ -247,7 +247,7 @@ def _make(settings, deps: Deps, topic: Topic, facts: str, sto: Story, now: datet
             import os
 
             from .voices import pick_tts
-            tts = pick_tts(post, {**os.environ, "ELEVENLABS_LANGUAGE": "en"})
+            tts = pick_tts(post, {**os.environ, "ELEVENLABS_LANGUAGE": "en"}, reserve=0)  # the documentary may use every credit
         scenes = [{"say": sc.say, "title": script.cover if i == 0 else sc.title, "scene": sc.scene, "landmark": sc.landmark,
                    "costume": sc.costume, "palette": sc.palette, "big": sc.big} for i, sc in enumerate(script.scenes)]
         video = render(scenes, folder, settings.brand_name, tts=tts, voice=voice or DEFAULT_VOICE, rate="+0%")

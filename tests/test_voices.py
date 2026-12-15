@@ -151,3 +151,10 @@ def test_voice_sample_sends_each_variant_to_telegram_and_reports_a_refusal(tmp_p
     assert [r.split(":")[0] for r in report] == ["A", "B", "C"]
     assert report[0].endswith("sent") and report[1].endswith("sent") and "quota_exceeded" in report[2]
     assert [s[1] for s in tg.sent] == ["audio", "audio"] and all("Voice test" in s[2] for s in tg.sent)
+
+
+def test_news_reels_leave_a_reserve_of_credits_for_the_documentary():
+    low = client(lambda r: httpx.Response(200, json={"character_limit": 30000, "character_count": 24500}))  # 5500 left
+    assert voices.pick_tts(POST, ENV, http=low) is voices.edge_tts_voice  # news: 5500 - need < 6000 reserve
+    assert voices.pick_tts(POST, {**ENV, "ELEVENLABS_RESERVE": "100"}, http=low) is not voices.edge_tts_voice
+    assert voices.pick_tts(POST, ENV, http=low, reserve=0) is not voices.edge_tts_voice  # the documentary may use it all
