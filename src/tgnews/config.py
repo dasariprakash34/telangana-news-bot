@@ -189,6 +189,7 @@ class Settings:
     article_daily: int = 4  # fixed news-article reels a day (posting run, when reels_only)
     flex_daily: int = 2  # extra reels a day that go to whichever kind is reaching more people
     temple_daily: int = 2  # temple stories a day that are always made when there is temple news
+    skip_topics: tuple[str, ...] = ()  # news topics never made into reels
     topic_daily_max: int = 2  # most article reels of one topic in 24 h when reels_only (0 = no limit)
 
     @property
@@ -225,4 +226,6 @@ class Settings:
             flex_daily=_parse_count(env.get("FLEX_DAILY"), "FLEX_DAILY", 2),
             temple_daily=_parse_count(env.get("TEMPLE_DAILY"), "TEMPLE_DAILY", 2),
             topic_daily_max=_parse_count(env.get("TOPIC_DAILY_MAX"), "TOPIC_DAILY_MAX", 2),
+            skip_topics=tuple(t.strip().lower() for t in (env.get("SKIP_TOPICS") or "cinema").split(",")
+                              if t.strip() and t.strip().lower() != "none"),
         )

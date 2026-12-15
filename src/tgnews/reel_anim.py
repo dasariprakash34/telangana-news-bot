@@ -61,6 +61,25 @@ def caption_size(text: str, headline: bool) -> int:
     return 92 if n <= 50 else 80 if n <= 90 else 68  # the page shrinks it further to fit the card
 
 
+_STAMP = re.compile(r"(?:₹\s*|Rs\.?\s*)?\d[\d,]*(?:\.\d+)?(?:\s*(?:%|కోట్ల|కోట్లు|లక్షల|లక్షలు|వేల|వేలు))?")
+
+
+def stamp_of(text: str) -> tuple[str, int] | None:
+    """The number worth stamping on screen in this sentence (a price, count, share or date number) and the
+    index of the spoken word it starts at, so it lands as the voice says it. None when there is none:
+    a lone small digit or a year is not worth a stamp."""
+    for m in _STAMP.finditer(text):
+        label = re.sub(r"^Rs\.?\s*", "₹", m.group(0).strip())
+        digits = re.sub(r"\D", "", label)
+        plain = label == digits
+        if (len(digits) < 2 and plain) or (plain and len(digits) == 4 and digits[:2] in ("19", "20")):
+            continue
+        if not label.startswith("₹") and text[m.end():].lstrip().startswith("రూపాయ"):
+            label = "₹" + label
+        return label, len(speakable(text[:m.start()]).split())
+    return None
+
+
 def scenes_for(post: RewrittenPost, brand: str, require_credit: bool = True) -> list[dict]:  # noqa: ARG001
     """One scene per sentence: the headline (on the 3D card), each key point, then the closing line.
     `say` is exactly what the voice reads; `words` is filled in later with the voice's word times."""
@@ -69,6 +88,7 @@ def scenes_for(post: RewrittenPost, brand: str, require_credit: bool = True) -> 
         raise ReelUnavailable("a reel needs at least one key point")
     head = speakable(post.headline_te.strip())  # numbers spelled out, so the voice (and the captions) say them right
     closing = f"{CTA}."  # the reel never reads or shows the source line
+    written = [post.headline_te.strip(), *points, ""]
     sayings = [("headline", head), *[("point", speakable(p)) for p in points], ("outro", closing)]
     total = len(sayings)
     scenes = []
@@ -76,6 +96,9 @@ def scenes_for(post: RewrittenPost, brand: str, require_credit: bool = True) -> 
         scenes.append({"kind": kind, "say": text, "index": i, "total": total, "first": i == 0,
                        "num": i if kind == "point" else 0,
                        "size": caption_size(text, kind == "headline")})
+        hit = stamp_of(written[i])
+        if hit:
+            scenes[-1]["stamp"], scenes[-1]["stamp_word"] = hit
     return scenes
 
 
@@ -368,6 +391,8 @@ def render_animated(post: RewrittenPost, out_dir, brand: str, *, voice: str, rat
             if total > MAX_REEL_SECONDS:
                 raise ReelUnavailable(f"reel would be longer than {MAX_REEL_SECONDS:.0f} seconds")
             scene["words"] = timed_words(words, scene["say"], seconds)
+            if scene.get("stamp"):
+                scene["stamp_at"] = scene["words"][min(scene["stamp_word"], len(scene["words"]) - 1)]["t"]
             browser.setup(scene, meta)
             if i == 1:  # the cover: the whole headline lit up, so the grid shows words, not a blank scene
                 cover_path(out / f"reel-{slug}.mp4").write_bytes(browser.frame(max(0.0, length - 0.1), length))

@@ -29,7 +29,7 @@ NO_PHOTO_TOPICS = ("crime",)  # a real place next to a crime story would point a
 _FREE = re.compile(r"^(cc0|public domain|pd\b|pd-|cc by(-sa)? \d(\.\d)?)", re.I)
 # files that are not a picture of a place: documents, graphics, shops advertising themselves
 _BAD_TITLE = re.compile(
-    r"map|logo|flag|seal|emblem|locator|diagram|chart|graph|signature|coat of arms|poster|banner|"
+    r"\bmaps?\b|logo|\bflags?\b|\bseal\b|emblem|locator|diagram|\bchart\b|\bgraph\b|signature|coat of arms|poster|banner|"
     r"screenshot|certificate|document|\bcard\b|service|online|shop|store|office|advert|selfie|"
     r"portrait|\bmla\b|\bmp\b|minister|\bcm\b|election|rally|protest"
     r"|butterfly|\bmoth\b|insect|beetle|\bbird\b|species|specimen|underside|\bmale\b|\bfemale\b|herbarium", re.I)

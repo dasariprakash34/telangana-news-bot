@@ -51,6 +51,9 @@ let PHOTO=false, EFFECT='other', sp=null, TH={top:'#14213d',bottom:'#0e162b',acc
 const mix=(a,b,f)=>{const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const x=p(a),y=p(b);
   return '#'+x.map((v,i)=>Math.round(lerp(v,y[i],f)).toString(16).padStart(2,'0')).join('')};
 function setup(spec,meta){
+  {let s=$('stamp');if(!s){s=document.createElement('div');s.id='stamp';document.body.appendChild(s)}
+    s.style.cssText='position:absolute;left:50%;top:1150px;z-index:9;opacity:0;white-space:nowrap;font-size:170px;font-weight:800;line-height:1.25;color:#fff;padding:6px 44px;border:10px solid '+(meta.theme||TH).accent+';border-radius:22px;background:rgba(0,0,0,.62);text-shadow:0 6px 24px rgba(0,0,0,.6)';
+    s.style.fontFamily=getComputedStyle($('words')).fontFamily;s.textContent=spec.stamp||''}
   sp=spec;TH=meta.theme||TH;document.documentElement.style.setProperty('--accent',TH.accent);
   $('top').textContent=meta.label||'';$('chip').textContent=meta.chip||'';
   $('tag').textContent=meta.tag||'';$('src').textContent=meta.ticker||'';$('src').style.display=meta.ticker?'block':'none';
@@ -288,8 +291,11 @@ HEROES.temples=function(t){
 function fxdraw(t){fx.clearRect(0,0,1080,1920);fx.save();try{(EFFECTS[EFFECT]||EFFECTS.other)(t);const h=HEROES[EFFECT];if(h){fx.save();try{h(t)}finally{fx.restore()}}}finally{fx.restore()}}
 
 function draw(t,dur){
-  if(PHOTO){fx.clearRect(0,0,1080,1920);  // slow push-in on the photo, continuous across scenes
-    $('photo').style.transform=`scale(${1.04+0.014*(sp.index+clamp(t/dur))})`}else{bg(t);fxdraw(t)}
+  if(PHOTO){fx.clearRect(0,0,1080,1920);  // one camera move per sentence: push in, pull back, glide right, glide left
+    const k=clamp(t/dur),m=sp.index%4,z=m===0?1.06+.14*k:m===1?1.2-.12*k:1.16,x=m===2?lerp(55,-55,k):m===3?lerp(-55,55,k):0,y=m===1?lerp(-30,0,k):0;
+    $('photo').style.transform=`translate(${x}px,${y}px) scale(${z})`}else{bg(t);fxdraw(t)}
+  {const s=$('stamp'),on=sp.stamp&&t>=sp.stamp_at,q=on?clamp((t-sp.stamp_at)/.2):0;  // the number slams in as it is spoken
+    s.style.opacity=on?q:0;s.style.transform=`translateX(-50%) rotate(-5deg) scale(${lerp(2.3,1,eo(q))})`}
   $('prog').style.width=(1080*clamp(t/dur))+'px';
   stage.style.transform=`scale(${1+0.035*clamp(t/dur)})`;                    // slow push-in
   const c=$('card'),p=eob(t/.45),head=sp.kind==='headline';
