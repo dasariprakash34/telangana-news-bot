@@ -40,7 +40,7 @@ def clean_spec(raw: dict, index: int = 0) -> dict:
         return v if v in allowed else default
 
     kind = pick("scene", SCENE_KINDS, SCENE_KINDS[index % 3])
-    big = str(raw.get("big") or "").strip()[:8]
+    big = str(raw.get("big") or "").strip()[:8].strip()
     return {"scene": kind, "landmark": pick("landmark", LANDMARKS, "none" if kind in ("hero", "water") else "temple"),
             "costume": pick("costume", COSTUMES, "man"), "palette": pick("palette", PALETTES, "night" if kind == "night" else "day"),
             "big": big if kind == "year" else "", "title": str(raw.get("title") or "").strip()}

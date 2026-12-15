@@ -17,8 +17,10 @@ NOW = datetime(2026, 12, 16, 3, 5, tzinfo=timezone.utc)
 FACTS = ("The Taj Mahal is an ivory-white marble mausoleum in Agra. It was commissioned in 1631 by Shah Jahan. "
          "Construction took about 22 years and employed about 20,000 workers. ") * 12
 WORDS = "one two three four five six seven eight nine ten".split()
+KINDS = ["landscape", "hero", "work", "crowd", "water", "landscape", "night", "hero", "year", "crowd"]
 SCENES = [{"say": f"Part {WORDS[i]} tells a clear piece of the story in about sixteen plain words anyone can follow.",
-           "title": "Agra" if i == 1 else "", "photo_query": "Taj Mahal"} for i in range(10)]
+           "title": "Agra" if i == 1 else "", "scene": KINDS[i], "landmark": "dome", "costume": "king", "palette": "day",
+           "big": "1631" if KINDS[i] == "year" else ""} for i in range(10)]
 REPLY = json.dumps({"cover": "A marble love story", "scenes": SCENES, "caption": "A story in marble. Tell us in the comments.",
                     "hashtags": ["#TajMahal", "#India"]})
 
@@ -56,7 +58,7 @@ def test_a_good_script_passes_and_numbers_must_come_from_the_source():
 @pytest.mark.parametrize("change, expect", [
     (lambda s: s.scenes.__delitem__(slice(3, None)), "scenes"),
     (lambda s: setattr(s.scenes[0], "say", "ఇది తెలుగు వాక్యం మాత్రమే"), "English"),
-    (lambda s: setattr(s.scenes[1], "photo_query", ""), "photo_query"),
+    (lambda s: [setattr(c, "scene", "landscape") for c in s.scenes], "scene types"),
     (lambda s: setattr(s, "cover", "one two three four five six seven eight"), "cover"),
 ])
 def test_validation_catches_what_would_mislead_or_lose_viewers(change, expect):
@@ -72,37 +74,6 @@ def test_a_rejected_script_is_retried_with_the_problems_then_gives_up():
     assert llm.calls == 2 and len(script.scenes) == 10
     with pytest.raises(DocRejected):
         documentary.write_script(LLM(short), "m", Topic("t", "Taj Mahal", "place"), FACTS, pause=lambda s: None)
-
-
-JPEG = b"\xff\xd8\xff" + b"0" * 64
-
-
-def commons(titles):
-    pages = {str(i): {"title": f"File:{t}", "index": i, "imageinfo": [{"mime": "image/jpeg", "width": 2000,
-             "thumburl": f"https://u/{t}.jpg", "extmetadata": {"LicenseShortName": {"value": "CC BY-SA 4.0"},
-             "Artist": {"value": f"Author {i}"}}}]} for i, t in enumerate(titles)}
-    return {"query": {"pages": pages}}
-
-
-def test_pictures_are_real_free_photos_squared_and_never_the_same_twice_in_a_row(tmp_path, monkeypatch):
-    from PIL import Image
-    import io
-    buf = io.BytesIO(); Image.new("RGB", (300, 200), "red").save(buf, "JPEG")
-    monkeypatch.setattr(documentary.photo, "search_url", lambda q: q)
-    results = {"Taj Mahal": ["Taj Mahal 1", "Taj Mahal 2", "Taj Mahal 3", "Taj Mahal 4", "Taj Mahal 5"]}
-    paths, used = documentary.fetch_pictures(Topic("t", "Taj Mahal", "place"), good_script(), tmp_path,
-                                             get_json=lambda q: commons(results.get(q, [])),
-                                             get_bytes=lambda u: buf.getvalue())
-    assert len(paths) == 10 and all(Image.open(p).size == (1080, 1080) for p in paths)
-    assert all(a != b for a, b in zip(paths, paths[1:])) and len(used) >= 4
-    assert "Wikimedia Commons" in documentary.credit_line(used) and "CC BY-SA 4.0" in documentary.credit_line(used)
-
-
-def test_too_few_free_photos_skips_the_topic(tmp_path, monkeypatch):
-    monkeypatch.setattr(documentary.photo, "search_url", lambda q: q)
-    with pytest.raises(DocRejected, match="free photos"):
-        documentary.fetch_pictures(Topic("t", "Taj Mahal", "place"), good_script(), tmp_path,
-                                   get_json=lambda q: commons(["Taj Mahal 1"]), get_bytes=lambda u: JPEG)
 
 
 class TG:
@@ -128,18 +99,13 @@ def make_deps(tmp_path, llm, tg=None):
                 out_dir=tmp_path, check_shaping=lambda: None)
 
 
-def fake_render(script, images, out, brand, **kw):
-    assert kw["speak"]("25,000 ok") == "25,000 ok" and kw["voice"] == documentary.DEFAULT_VOICE
-    assert script.scenes and len(images) == len(script.scenes)
+def fake_render(scenes, out, brand, **kw):
+    assert kw["voice"] == documentary.DEFAULT_VOICE and len(scenes) == 10
+    assert scenes[0]["title"] == "A marble love story" and {s["scene"] for s in scenes} >= {"hero", "crowd", "year"}
     f = Path(out) / "reel.mp4"
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_bytes(b"mp4")
     return f
-
-
-def pics(topic, script, out):
-    return [Path(out) / f"p{i}.jpg" for i in range(len(script.scenes))], [
-        {"artist": "A", "licence": "CC BY-SA 4.0", "url": "u"}]
 
 
 class Http:
@@ -154,27 +120,27 @@ def test_the_run_makes_one_english_draft_with_credits_and_never_publishes(tmp_pa
     deps = make_deps(tmp_path, LLM(REPLY))
     topics = [Topic("taj", "Taj Mahal", "place"), Topic("curie", "Marie Curie", "person")]
     out = documentary.run_documentary(None_settings(), deps, topics=topics, http=Http(), tts=lambda *a: [],
-                                      pictures=pics, render=fake_render)
+                                      render=fake_render)
     assert out.status == "created" and out.topic == "taj"
     [post] = db.list_posts_by_state(deps.engine, PostState.draft)
-    assert post.format == "reel" and "Wikipedia (Taj Mahal)" in post.caption and "Photos: A (CC BY-SA 4.0)" in post.caption
+    assert post.format == "reel" and "Wikipedia (Taj Mahal)" in post.caption and "cartoon" in post.caption
     # tomorrow: the next topic, and a topic is never made twice
     again = documentary.run_documentary(None_settings(), deps, topics=topics, http=Http(), tts=lambda *a: [],
-                                        pictures=pics, render=fake_render)
+                                        render=fake_render)
     assert again.topic == "curie" and again.status == "created"
     last = documentary.run_documentary(None_settings(), deps, topics=topics, http=Http(), tts=lambda *a: [],
-                                       pictures=pics, render=fake_render)
+                                       render=fake_render)
     assert last.status == "no_topic"
 
 
 def test_a_topic_that_fails_is_released_and_reported(tmp_path):
     deps = make_deps(tmp_path, LLM(REPLY))
 
-    def no_photos(topic, script, out):
-        raise DocRejected("only 1 free photos for Taj Mahal; need 4")
+    def boom(scenes, out, brand, **kw):
+        raise documentary.ReelUnavailable("voice down")
 
     out = documentary.run_documentary(None_settings(), deps, topics=[Topic("taj", "Taj Mahal", "place")], http=Http(),
-                                      tts=lambda *a: [], pictures=no_photos, render=fake_render)
+                                      tts=lambda *a: [], render=boom)
     assert out.status == "failed" and not db.story_seen(deps.engine, "documentary:taj")
     assert any("not made" in c[1].get("text", "") for c in deps.telegram.calls)
 
