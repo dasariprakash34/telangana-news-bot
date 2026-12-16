@@ -12,6 +12,7 @@ import json
 import logging
 import random
 import re
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -198,7 +199,15 @@ def _abort_auth(exc: BaseException) -> PipelineError:
                          "Refresh the token")
 
 
+# temple news people act on (booking and darshan dates) reached ten times more people than the rest
+_BOOKING = re.compile(r"ticket|quota|booking|release|darshan|టికెట్|కోటా|బుకింగ్|విడుదల|దర్శన", re.I)
+
+
 def _pick_story(candidates: list[Story], topic: str) -> Story:
+    if topic == "temples":
+        for i, s in enumerate(candidates):
+            if s.topic_hint == topic and _BOOKING.search(s.title):
+                return candidates.pop(i)
     for i, s in enumerate(candidates):
         if s.topic_hint == topic:
             return candidates.pop(i)
@@ -333,6 +342,7 @@ def _run(settings: Settings, deps: Deps, engine: Engine, ignore_slots: bool,
     seen = [s.url for s in fresh if db.story_seen(engine, s.url)]
     candidates = dedupe(fresh, seen, db.recent_titles(engine, now - timedelta(days=7)))
     candidates.sort(key=lambda s: _aware(s.published_at), reverse=True)  # newest first
+    candidates = [c for c in candidates if c.topic_hint not in settings.skip_topics]
     summary.new = len(candidates)
 
     ctx = _Ctx(settings, deps, engine, now, slot, deps.rng_factory(), summary,

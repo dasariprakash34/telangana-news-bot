@@ -810,3 +810,29 @@ def test_one_topic_cannot_fill_the_day(engine, tmp_path):
     rows = engine.connect().execute(db.posts.select()).all()
     assert sum(r.topic == "temples" for r in rows) <= 2 + 1  # the weather story is labelled by the same fake reply
     assert len(rows) == 3  # two temple stories and the weather one; the other temple stories wait
+
+
+def test_the_number_worth_stamping_and_the_word_it_lands_on():
+    from tgnews.reel_anim import scenes_for, stamp_of
+    assert stamp_of("టికెట్ ధర 25,000 రూపాయలు") == ("₹25,000", 2)
+    assert stamp_of("Rs. 300 టికెట్") == ("₹300", 0)
+    assert stamp_of("2026 లో 2 రోజులు") is None
+    post = RewrittenPost(headline_te="టికెట్ ధర 25,000 రూపాయలు", points_te=["వివరాలు ఇవే"], caption_te="", hashtags=[],
+                         source_credit="", topic="temples", headline_style="statement")
+    scenes = scenes_for(post, "b")
+    assert scenes[0]["stamp"] == "₹25,000" and "stamp" not in scenes[1]
+
+
+def test_skipped_topics_are_never_made_and_booking_news_goes_first(engine, tmp_path):
+    cinema = replace(story(1), topic_hint="cinema")
+    deps = reel_deps(engine, tmp_path, [cinema])
+    assert pipeline.run_once(only_settings(skip_topics=("cinema",)), deps).drafted == 0
+    a, b = replace(temple_story(1), title="Temple festival concludes"), replace(temple_story(2), title="TTD ticket quota release")
+    assert pipeline._pick_story([a, b], "temples") is b
+    assert Settings.from_env({}).skip_topics == ("cinema",) and Settings.from_env({"SKIP_TOPICS": "none"}).skip_topics == ()
+
+
+def test_a_place_name_that_contains_a_banned_word_is_still_a_photo():
+    from tgnews import photo
+    assert not photo._BAD_TITLE.search("File:WHS Ramappa Temple 1.jpg")
+    assert photo._BAD_TITLE.search("File:Telangana district map.png") and photo._BAD_TITLE.search("File:State flag.png")
