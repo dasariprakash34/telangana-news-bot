@@ -5,11 +5,10 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from PIL import Image
 from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
-from tgnews import db, illustrate, story
+from tgnews import db, story
 from tgnews.config import Settings
 from tgnews.models import PostState
 from tgnews.pipeline import Deps
@@ -20,15 +19,18 @@ FACTS = ("The Ramappa Temple was built in 1213 by Recharla Rudra, a general of t
 LINE = "మన ఊరి పెద్దలు ఈ గుడి గురించి ఎంతో ప్రేమతో ముచ్చట చెప్తారు అంటారు చూడండి"
 
 
+KINDS = ["landscape", "hero", "work", "crowd", "water", "landscape", "night", "hero", "year", "crowd", "work", "landscape", "hero", "night"]
+
+
 def scenes(n=12, first="మీకు మన రామప్ప గుడి గురించి ఎరుకేనా? ఈ గుడి 1213 లో కట్టిండ్రు అంటారు"):
-    out = [{"say_te": first, "title_te": "", "image_en": "the temple at sunrise"}]
-    out += [{"say_te": LINE, "title_te": "కథ" if i == 3 else "", "image_en": f"scene {i}"} for i in range(2, n + 1)]
+    out = [{"say_te": first, "title_te": "", "scene": "landscape", "landmark": "temple", "palette": "day"}]
+    out += [{"say_te": LINE, "title_te": "కథ" if i == 3 else "", "scene": KINDS[i - 1], "landmark": "temple",
+             "costume": "king", "palette": "dusk", "big": "1213" if KINDS[i - 1] == "year" else ""} for i in range(2, n + 1)]
     return out
 
 
 def script_json(**over):
-    data = {"cover_te": "రామప్ప గుడి ఇటుకలు నీళ్లలో తేలుతయ్!", "hero_en": "a dark stone Kakatiya temple",
-            "scenes": scenes(), "caption_te": "రామప్ప గుడి కథ ఇది. మీ ఊర్లో ఈ కథ ఎట్లా చెప్తారు? కామెంట్ చేయండి.",
+    data = {"cover_te": "రామప్ప గుడి ఇటుకలు నీళ్లలో తేలుతయ్!", "scenes": scenes(), "caption_te": "రామప్ప గుడి కథ ఇది. మీ ఊర్లో ఈ కథ ఎట్లా చెప్తారు? కామెంట్ చేయండి.",
             "hashtags": ["#Ramappa", "#Telangana", "#Warangal"]}
     data.update(over)
     return json.dumps(data, ensure_ascii=False)
@@ -55,12 +57,6 @@ class TG:
         self.calls.append((method, payload))
         self.n += 1
         return {"message_id": self.n}
-
-
-def jpeg(path, size=(1024, 1024)):
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Image.new("RGB", size, (200, 120, 40)).save(path, "JPEG")
-    return Path(path)
 
 
 # -- topics, facts and the script ------------------------------------------------------------------
@@ -94,24 +90,6 @@ def test_validation_catches_what_would_mislead_or_lose_viewers(bad, expect):
     assert any(expect in p for p in problems), problems
 
 
-# -- pictures --------------------------------------------------------------------------------------
-def test_scene_pictures_cover_is_the_poster_style_edges_cropped_and_one_retry(tmp_path):
-    calls, fails = [], {"n": 1}
-
-    def draw(prompt, out, style=None):
-        calls.append(style)
-        if fails["n"]:
-            fails["n"] -= 1
-            raise illustrate.IllustrationUnavailable("busy")
-        return jpeg(out)
-
-    s = story._parse(script_json())
-    paths = story.draw_scenes(s, tmp_path, draw=draw, pause=lambda x: None)
-    assert len(paths) == 12 and calls[:2] == ["bold_poster", "bold_poster"] and set(calls[2:]) == {"storybook"}
-    with Image.open(paths[0]) as im:
-        assert im.size == (story.ART, story.ART)
-
-
 # -- the daily run --------------------------------------------------------------------------------
 def make_deps(tmp_path, llm):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -127,7 +105,9 @@ def wiki(text=FACTS):
         lambda r: httpx.Response(200, json={"query": {"pages": {"1": {"extract": text}}}})))
 
 
-def fake_render(script, images, out_dir, brand, **kw):
+def fake_render(scenes, out_dir, brand, **kw):
+    assert len(scenes) == 12 and scenes[0]["title"].startswith("రామప్ప") and kw["speak"]("25,000") == "ఇరవై ఐదు వేలు"
+    assert {s["scene"] for s in scenes} >= {"hero", "crowd", "year"}
     out = Path(out_dir) / "reel-x.mp4"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(b"mp4")
@@ -135,27 +115,32 @@ def fake_render(script, images, out_dir, brand, **kw):
 
 
 def test_run_makes_one_draft_per_topic_and_never_publishes(tmp_path, monkeypatch):
-    monkeypatch.setattr(story, "render_story", fake_render)
     deps = make_deps(tmp_path, LLM(script_json()))
     topics = [story.Topic("ramappa", "Ramappa Temple", "temple"), story.Topic("charminar", "Charminar", "place")]
-    draw = lambda prompt, out, style=None: jpeg(out)
-    out = story.run_story(Settings(), deps, topics=topics, http=wiki(), draw=draw, tts=lambda *a: [])
+    out = story.run_story(Settings(), deps, topics=topics, http=wiki(), tts=lambda *a: [], render=fake_render)
     assert (out.status, out.topic) == ("created", "ramappa")
     post = db.get_post(deps.engine, out.post_id)
     assert post.format == "reel" and post.state == PostState.draft
     assert "మూలం: Wikipedia (Ramappa Temple)" in post.caption and "#Ramappa" in post.caption
     assert deps.telegram.calls[0][0] == "sendVideo"
-    again = story.run_story(Settings(), deps, topics=topics, http=wiki(), draw=draw, tts=lambda *a: [])
+    again = story.run_story(Settings(), deps, topics=topics, http=wiki(), tts=lambda *a: [], render=fake_render)
     assert again.topic == "charminar"  # a topic is told once
 
 
 def test_a_short_article_is_skipped_and_a_failed_story_is_released_for_another_day(tmp_path, monkeypatch):
-    monkeypatch.setattr(story, "render_story", fake_render)
     deps = make_deps(tmp_path, LLM(script_json(scenes=scenes(n=3))))  # rejected twice
     topics = [story.Topic("ramappa", "Ramappa Temple", "temple")]
-    out = story.run_story(Settings(), deps, topics=topics, http=wiki("too short"), draw=lambda *a, **k: None)
+    out = story.run_story(Settings(), deps, topics=topics, http=wiki("too short"), render=fake_render)
     assert out.status == "no_topic" and "too short" in out.errors[0]
-    out = story.run_story(Settings(), deps, topics=topics, http=wiki(), draw=lambda p, o, style=None: jpeg(o))
+    out = story.run_story(Settings(), deps, topics=topics, http=wiki(), render=fake_render)
     assert out.status == "failed" and "need 10 to 14" in out.detail
     assert not db.story_seen(deps.engine, "story:ramappa")  # released: tried again on a later day
     assert "not made" in deps.telegram.calls[-1][1]["text"]
+
+
+def test_a_story_with_one_kind_of_scene_is_rejected_so_the_cartoon_varies():
+    flat = scenes()
+    for sc in flat:
+        sc["scene"] = "landscape"
+    problems = story.validate(story._parse(script_json(scenes=flat)), FACTS)
+    assert any("scene types" in p for p in problems)

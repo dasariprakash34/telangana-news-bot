@@ -59,4 +59,5 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
           ELEVENLABS_MODEL: ${{ vars.ELEVENLABS_MODEL }}
+          ELEVENLABS_RESERVE: ${{ vars.ELEVENLABS_RESERVE }}
           VIRAL_SLOTS: ${{ vars.VIRAL_SLOTS }}  # e.g. "evening": only these trending slots make a reel

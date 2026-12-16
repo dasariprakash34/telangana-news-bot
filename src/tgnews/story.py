@@ -7,7 +7,7 @@ Telugu over a soft drone at -14 LUFS.
 
 Facts come only from the topic's English Wikipedia article (config/stories.yaml): every number in the script
 must appear there, and legends are told as legends ("అంటారు"). Pictures are drawn by Cloudflare Workers AI
-(illustrate.py): storybook scenes and a bold poster for the cover. One topic is used once. Like every reel,
+(toon.py): a cartoon with moving characters, one scene per sentence. One topic is used once. Like every reel,
 the draft goes to Telegram and is posted only after approval.
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ from typing import Callable
 import httpx
 import yaml
 
-from . import db, gate, illustrate
+from . import db, gate, illustrate, toon
 from .llm import LLM_AUTH_ERRORS, LLMError
 from .models import PostState, Story
 from .pipeline import Deps, PipelineError, _aware, compose_caption, upload_cover
@@ -39,7 +39,7 @@ log = logging.getLogger(__name__)
 
 DEFAULT_TOPICS = "config/stories.yaml"
 WIKI_API = "https://en.wikipedia.org/w/api.php"
-UA = "tgnews/1.0 (Telugu news reel bot)"
+UA = "tgnews/1.0 (https://github.com/dasariprakash34/telangana-news-bot; Telugu news reel bot)"  # Wikimedia refuses bot names without a contact link
 MIN_FACT_CHARS = 1200  # a story needs real material; thinner articles are skipped
 MAX_FACT_CHARS = 5000  # enough for a 90 s story; a smaller request is kinder to a busy model
 SCENES_MIN, SCENES_MAX = 10, 14  # a new picture every ~4.5 s, like the reference (20 cuts in 93 s)
@@ -68,7 +68,12 @@ class Topic:
 class Scene:
     say_te: str
     title_te: str
-    image_en: str
+    image_en: str = ""  # the old picture-service prompt; the cartoon reels use the fields below
+    scene: str = "landscape"
+    landmark: str = "temple"
+    costume: str = "man"
+    palette: str = "day"
+    big: str = ""
 
 
 @dataclass
@@ -138,26 +143,35 @@ _SYSTEM = (
     "scene closes with {closing}.\n"
     "title_te: a 1 to 4 word chapter title in Telugu for scenes that start a new part of the story (the "
     "place, a name, a festival time), else an empty string; scene 1 has none.\n"
-    "image_en: an English description of ONE illustration for that scene: who or what is in it, doing "
-    "what, where, time of day; describe people by role and clothes, never as a photo of a real person; no "
-    "text in the picture. The pictures must VARY like a picture book: people at work, faces and hands in "
-    "close-up, crowds at a festival, the landscape, water, a detail of a carving or object, the place at "
-    "night; the whole building or landmark in at most 3 of the 12 pictures. hero_en: one English sentence "
-    "describing how the main subject looks, used only in the pictures that show it.\n"
+    "The reel is a CARTOON (flat storybook animation with moving characters). For every scene choose how to draw "
+    "it: scene is one of landscape (a landmark in a landscape with villagers walking), hero (one character walks in "
+    "and poses), crowd (a celebration with dancers and a drummer), work (builders raising a building), water (a lake "
+    "or river with a boat), night (lamps and stars), space (a rocket and the Moon), study (a scholar at a desk), "
+    "year (a big number card). landmark is one of temple, dome, tower, pyramid, mountain, wall, fort, none (the "
+    "closest look to the real one). costume is one of king, queen, warrior, scientist, scholar, astronaut, woman, "
+    "man, artist, farmer (for hero, night and study scenes). palette is one of day, dusk, night, desert, snow. big is "
+    "the number or year to show for a year scene (digits from the source, at most 6 characters), else empty. VARY "
+    "the scenes: at least 5 different scene types, never the same one three times in a row; the whole landmark in "
+    "view in at most 4 scenes.\n"
     "cover_te: the cover line, at most 6 Telugu words, a surprise that makes people stop, like "
     "'రామప్ప గుడి ఇటుకలు నీళ్లలో తేలుతయ్!' (only if that is in the source).\n"
     "caption_te: the full story in 4 to 6 short Telugu sentences, then one line asking viewers how their "
     "village tells this story or whether they have been there, to answer in the comments. hashtags: 3 to 5 "
     "(the place, #Telangana, and the subject).\n"
-    "Reply with one JSON object only: {\"cover_te\": str, \"hero_en\": str, \"scenes\": [{\"say_te\": str, "
-    "\"title_te\": str, \"image_en\": str}], \"caption_te\": str, \"hashtags\": [str]}."
+    "Reply with one JSON object only: {\"cover_te\": str, \"scenes\": [{\"say_te\": str, \"title_te\": str, "
+    "\"scene\": str, \"landmark\": str, \"costume\": str, \"palette\": str, \"big\": str}], \"caption_te\": str, "
+    "\"hashtags\": [str]}."
 )
 
 
 def _parse(text: str) -> StoryScript:
     data = json.loads(_strip_fences(text))
-    scenes = [Scene(say_te=str(s["say_te"]).strip(), title_te=str(s.get("title_te") or "").strip(),
-                    image_en=str(s["image_en"]).strip()) for s in data["scenes"]]
+    scenes = []
+    for i, sc in enumerate(data["scenes"]):
+        spec = toon.clean_spec(sc, i)
+        scenes.append(Scene(say_te=str(sc["say_te"]).strip(), title_te=spec["title"] or str(sc.get("title_te") or "").strip(),
+                            image_en=str(sc.get("image_en") or "").strip(), scene=spec["scene"], landmark=spec["landmark"],
+                            costume=spec["costume"], palette=spec["palette"], big=spec["big"]))
     return StoryScript(cover_te=str(data["cover_te"]).strip(), hero_en=str(data.get("hero_en") or "").strip(),
                        scenes=scenes, caption_te=str(data["caption_te"]).strip(),
                        hashtags=[str(h) for h in data.get("hashtags") or []][:MAX_HASHTAGS])
@@ -176,8 +190,11 @@ def validate(script: StoryScript, facts: str) -> list[str]:
             problems.append(f"scene {i} must be spoken Telugu in Telugu script only")
         if len(s.say_te.split()) > 22:
             problems.append(f"scene {i} is too long; one sentence of at most 18 words")
-        if not s.image_en:
-            problems.append(f"scene {i} has no image_en")
+    kinds = [s.scene for s in script.scenes]
+    if len(set(kinds)) < 4:
+        problems.append("use at least 5 different scene types")
+    if any(kinds[i] == kinds[i + 1] == kinds[i + 2] for i in range(len(kinds) - 2)):
+        problems.append("never the same scene type three times in a row")
     if script.scenes and "ఎరుకేనా" not in script.scenes[0].say_te and "?" not in script.scenes[0].say_te:
         problems.append("scene 1 must ask the viewer a question (for example ... గురించి ఎరుకేనా?)")
     if not script.cover_te or len(script.cover_te.split()) > 7 or telugu_share(script.cover_te) <= 0.8:
@@ -222,47 +239,15 @@ def write_script(llm, model: str, topic: Topic, facts: str,
 
 
 # -- pictures --------------------------------------------------------------------------------------------
-def clean_edges(path: Path) -> Path:
-    """Crop the outer edge (where stray letters and fake signatures appear) and make it ART x ART."""
-    from PIL import Image
-
-    with Image.open(path) as im:
-        im = im.convert("RGB")
-        w, h = im.size
-        dx, dy = int(w * EDGE_CROP), int(h * EDGE_CROP)
-        im = im.crop((dx, dy, w - dx, h - dy)).resize((ART, ART), Image.LANCZOS)
-        im.save(path, "JPEG", quality=92)
-    return path
-
-
-def draw_scenes(script: StoryScript, out_dir: Path, draw: Callable = illustrate.draw,
-                pause: Callable[[float], None] = time.sleep) -> list[Path]:
-    """One picture per scene: scene 1 is the bold poster cover, the rest storybook scenes."""
-    paths = []
-    hero = f" The main subject: {script.hero_en}" if script.hero_en else ""
-    for i, scene in enumerate(script.scenes):
-        path = Path(out_dir) / f"scene-{i + 1:02d}.jpg"
-        style = "bold_poster" if i == 0 else "storybook"
-        for attempt in (1, 2):  # one retry: a busy moment at Cloudflare should not cost the reel
-            try:
-                draw(scene.image_en + "." + (hero if i == 0 else ""), path, style=style)  # hero only on
-                # the cover: forcing it into every picture made all 8 Ramappa scenes the same temple
-                break
-            except illustrate.IllustrationUnavailable:
-                if attempt == 2:
-                    raise
-                pause(3)
-        paths.append(clean_edges(path))
-    return paths
-
-
 # -- the reel --------------------------------------------------------------------------------------------
-def scene_specs(script: StoryScript, images: list[Path]) -> list[dict]:
+def scene_specs(script: StoryScript, images: list[Path], speak: Callable[[str], str] | None = None) -> list[dict]:
     from .telugu_numbers import speakable
+
+    speak = speak or speakable  # numbers spelled out in Telugu; the English documentary passes its own
 
     specs = []
     for i, (scene, img) in enumerate(zip(script.scenes, images)):
-        specs.append({"index": i, "cover": i == 0, "say": speakable(scene.say_te),
+        specs.append({"index": i, "cover": i == 0, "say": speak(scene.say_te),
                       "title": script.cover_te if i == 0 else scene.title_te,
                       "img": Path(img).resolve().as_uri()})
     return specs
@@ -270,7 +255,8 @@ def scene_specs(script: StoryScript, images: list[Path]) -> list[dict]:
 
 def render_story(script: StoryScript, images: list[Path], out_dir, brand: str, *, tts: Callable, voice: str,
                  rate: str, kind: str = "place", run: Callable[[list[str]], str] = _run,
-                 browser_factory: Callable | None = None, encoder: Callable | None = None) -> Path:
+                 browser_factory: Callable | None = None, encoder: Callable | None = None,
+                 speak: Callable[[str], str] | None = None, foot: str | None = None) -> Path:
     """The story reel (MP4): each scene's picture with its spoken sentence(s) word-highlighted, a breath
     between scenes, the music bed under the voice at -14 LUFS. The cover picture is written next to it."""
     from . import reel_anim
@@ -280,11 +266,11 @@ def render_story(script: StoryScript, images: list[Path], out_dir, brand: str, *
     ffmpeg, ffprobe = _tool("ffmpeg"), _tool("ffprobe")
     browser_factory = browser_factory or (lambda: reel_anim.AnimBrowser(page="story.html"))
     encoder = encoder or reel_anim.encode_segment
-    meta = {"label": brand, "accent": KIND_ACCENT.get(kind, "#ffb238"), "foot": "AI voice · AI illustrations"}
+    meta = {"label": brand, "accent": KIND_ACCENT.get(kind, "#ffb238"), "foot": foot or "AI voice · AI illustrations"}
     slug = hashlib.sha1(script.cover_te.encode()).hexdigest()[:8]
     segments, total = [], 0.0
     with browser_factory() as browser:
-        for i, spec in enumerate(scene_specs(script, images), start=1):
+        for i, spec in enumerate(scene_specs(script, images, speak), start=1):
             mp3 = out / f"voice-{slug}-{i}.mp3"
             words = tts(spec["say"], voice, rate, mp3)
             try:
@@ -319,15 +305,13 @@ def render_story(script: StoryScript, images: list[Path], out_dir, brand: str, *
 
 # -- the daily run ---------------------------------------------------------------------------------------
 def run_story(settings, deps: Deps, *, topics: list[Topic] | None = None, http: httpx.Client | None = None,
-              draw: Callable = illustrate.draw, tts: Callable | None = None) -> StorySummary:
+              tts: Callable | None = None, render: Callable = toon.render_toon) -> StorySummary:
     """Make the next story reel and send it to Telegram for approval. Never posts by itself."""
     eng = deps.engine
     if eng is None or deps.llm is None or deps.upload_video is None:
         raise PipelineError("story needs the database, an LLM and video storage")
     if deps.telegram is None:
         raise PipelineError("story needs Telegram: the reel waits for your approval")
-    if not illustrate.configured(os.environ) and draw is illustrate.draw:
-        raise PipelineError("story needs CF_ACCOUNT_ID and CF_API_TOKEN for the pictures")
     out = StorySummary()
     now = _aware(deps.now())
     own = http is None
@@ -349,7 +333,7 @@ def run_story(settings, deps: Deps, *, topics: list[Topic] | None = None, http: 
             if not db.save_story(eng, replace(story, summary=facts[:2000])):
                 continue
             out.topic = topic.slug
-            return _make(settings, deps, topic, facts, story, now, out, draw, tts)
+            return _make(settings, deps, topic, facts, story, now, out, tts, render)
         out.status, out.detail = "no_topic", "every story in config/stories.yaml has been told"
         gate.notify(deps.telegram, "Story reel: no topics left. Add more to config/stories.yaml.")
         return out
@@ -359,21 +343,25 @@ def run_story(settings, deps: Deps, *, topics: list[Topic] | None = None, http: 
 
 
 def _make(settings, deps: Deps, topic: Topic, facts: str, story: Story, now: datetime, out: StorySummary,
-          draw: Callable, tts: Callable | None) -> StorySummary:
+          tts: Callable | None, render: Callable) -> StorySummary:
     eng, post_id = deps.engine, None
     try:
         script = write_script(deps.llm, deps.llm_model, topic, facts)
         folder = deps.out_dir / story.id
-        images = draw_scenes(script, folder / "art", draw=draw)
         post = RewrittenPost(headline_te=script.cover_te, points_te=[s.say_te for s in script.scenes],
-                             caption_te=f"{script.caption_te}\n\nమూలం: Wikipedia ({topic.wiki}) · చిత్రాలు: AI",
+                             caption_te=f"{script.caption_te}\n\nమూలం: Wikipedia ({topic.wiki}) · చిత్రాలు: కార్టూన్ (AI)",
                              hashtags=script.hashtags, source_credit="Wikipedia", topic="other",
                              headline_style="statement", pace="+0%", design="story")
         if tts is None:
             from .voices import pick_tts
             tts = pick_tts(post)
-        video = render_story(script, images, folder, settings.brand_name, tts=tts, voice=settings.reel_voice,
-                             rate="+0%", kind=topic.kind)
+        from .telugu_numbers import speakable
+
+        scenes = [{"say": sc.say_te, "title": script.cover_te if i == 0 else sc.title_te, "scene": sc.scene,
+                   "landmark": sc.landmark, "costume": sc.costume, "palette": sc.palette, "big": sc.big}
+                  for i, sc in enumerate(script.scenes)]
+        video = render(scenes, folder, settings.brand_name, tts=tts, voice=settings.reel_voice, rate="+0%",
+                       speak=speakable)
         caption = compose_caption(post)
         prefix = f"{now:%Y-%m-%d}/{story.id}"
         url = deps.upload_video(video, prefix)

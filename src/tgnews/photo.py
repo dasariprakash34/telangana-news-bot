@@ -21,7 +21,7 @@ from typing import Callable
 log = logging.getLogger(__name__)
 
 API = "https://commons.wikimedia.org/w/api.php"
-USER_AGENT = "tgnews/1.0 (Telugu news reel bot; python urllib)"
+USER_AGENT = "tgnews/1.0 (https://github.com/dasariprakash34/telangana-news-bot; Telugu news reel bot)"  # Wikimedia refuses bot names without a contact link
 TIMEOUT = 20
 MIN_WIDTH = 1000
 MAX_BYTES = 8_000_000
