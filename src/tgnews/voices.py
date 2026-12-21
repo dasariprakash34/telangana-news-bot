@@ -174,6 +174,11 @@ def pick_tts(post: RewrittenPost, env: Mapping[str, str] | None = None, *,
     client = http or httpx.Client()
     left = credits_left(client, env["ELEVENLABS_API_KEY"].strip())
     need = spoken_chars(post)
+    if reserve > 0 and left is None:  # balance unreadable (key lacks permission): never spend blind, the documentary (reserve 0) may
+        log.info("ElevenLabs balance cannot be read: using the free voice for this reel")
+        if own:
+            client.close()
+        return edge_tts_voice
     if left is not None and left - need < reserve:
         log.info("ElevenLabs has %d credits left, this reel needs about %d and %d are kept back: using the free voice",
                  left, need, reserve)

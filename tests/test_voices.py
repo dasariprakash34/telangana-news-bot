@@ -64,13 +64,13 @@ def test_too_few_credits_for_the_whole_reel_uses_the_free_voice_from_the_start()
     assert all("text-to-speech" not in c[1] for c in low.calls)
 
 
-def test_credits_that_cannot_be_read_are_not_a_reason_to_stop(tmp_path):
+def test_the_documentary_keeps_its_voice_when_credits_cannot_be_read(tmp_path):
     def handler(request):
         if request.url.path.endswith("/user/subscription"):
             return httpx.Response(401, json={"detail": {"status": "missing_permissions"}})
         return ok_timestamps(request)
 
-    speak = voices.pick_tts(POST, ENV, http=client(handler))
+    speak = voices.pick_tts(POST, ENV, http=client(handler), reserve=0)  # documentary: ElevenLabs only
     assert speak is not voices.edge_tts_voice
     assert speak("ab cd", "v", "+20%", tmp_path / "v.mp3")
 
@@ -158,3 +158,9 @@ def test_news_reels_leave_a_reserve_of_credits_for_the_documentary():
     assert voices.pick_tts(POST, ENV, http=low) is voices.edge_tts_voice  # news: 5500 - need < 6000 reserve
     assert voices.pick_tts(POST, {**ENV, "ELEVENLABS_RESERVE": "100"}, http=low) is not voices.edge_tts_voice
     assert voices.pick_tts(POST, ENV, http=low, reserve=0) is not voices.edge_tts_voice  # the documentary may use it all
+
+
+def test_news_reels_use_the_free_voice_when_the_balance_cannot_be_read():
+    blind = client(lambda r: httpx.Response(401, json={"detail": {"status": "missing_permissions"}}))
+    assert voices.pick_tts(POST, ENV, http=blind) is voices.edge_tts_voice  # unknown balance: do not spend
+    assert voices.pick_tts(POST, ENV, http=blind, reserve=0) is not voices.edge_tts_voice  # the documentary still may
